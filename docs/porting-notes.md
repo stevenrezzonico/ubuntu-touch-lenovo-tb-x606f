@@ -99,6 +99,11 @@ without any kernel log; LK's own log in the `expdb` partition shows it.
   core at 100 %, ~38000 log lines/s keeping `logd` at 50 %, and the keymaster
   HAL in a restart loop. The overrides replace the vendor files with
   `disabled` stubs.
+- **Stock `vndservicemanager`:** the lenovo-x606 port overlay ships its own
+  `/vendor/bin/vndservicemanager` (via `halium-overlay`). It is linked against a
+  newer libbinder (`BnServiceManager::onTransact`) than UBports' Halium 9 system
+  image, so it failed to link and restarted every 5 s. `build-rootfs.sh` leaves
+  it out; the A9 vendor's own binary works.
 - **`channel.ini` with `build_number`:** otherwise `apparmor.service` fails its
   pre-start check and no AppArmor profile is loaded.
 

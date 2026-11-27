@@ -20,13 +20,16 @@ mount -o loop "$IMG" "$MNT"
 log "unpack UBports 24.04 rootfs"
 tar xpzf "$(input ubuntu-touch-24.04-android9plus-rootfs-arm64.tar.gz)" --numeric-owner -C "$MNT"
 
-# Port overlay (all root-owned), minus its 32 MB recovery image.
+# Port overlay (all root-owned), minus its 32 MB recovery image and its
+# vndservicemanager: that one is linked against a newer libbinder
+# (BnServiceManager::onTransact) than the Halium 9 system image has, so it
+# crash-looped every 5 s. The stock one in the A9 vendor partition works.
 # --keep-directory-symlink: the overlay has real lib/ etc. dirs that must not
 # replace the rootfs's /lib -> usr/lib symlinks.
 log "device overlay (lenovo-x606 port)"
 PO=$WORK/port-overlay; rm -rf "$PO"; mkdir -p "$PO"
 tar xzf "$(input lenovo-x606-3d80035.tar.gz)" -C "$PO" --strip-components=1
-tar -C "$PO/overlay/system" --exclude=recovery.img --owner=0 --group=0 -cf - . |
+tar -C "$PO/overlay/system" --exclude=recovery.img --exclude=usr/share/halium-overlay/vendor/bin/vndservicemanager --owner=0 --group=0 -cf - . |
 	tar -C "$MNT" --keep-directory-symlink --no-overwrite-dir -xf -
 
 log "our fixes (rootfs-overlay/)"
