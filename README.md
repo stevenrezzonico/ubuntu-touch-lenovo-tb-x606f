@@ -22,6 +22,7 @@ Tested on one TB-X606F:
 | Accelerometer (screen rotation) | Battery life in suspend | |
 | Rear camera (preview, photo) | | |
 | Restart | | |
+| Waydroid (Android 13 apps) | | |
 
 ## What you need
 
@@ -65,6 +66,21 @@ Tested on one TB-X606F:
    a passcode.
 
 The `recovery` partition is not touched.
+
+## Android apps (Waydroid)
+
+Waydroid is preinstalled. Set it up once, with Wi-Fi on (it downloads about
+1 GB):
+
+```
+sudo waydroid init
+```
+
+Then open the **Waydroid** app from the app drawer (or run `waydroid
+show-full-ui` in the terminal). The first Android start
+takes about half a minute. A fix for this kernel (Codec2 buffer allocator,
+see `rootfs-overlay/usr/libexec/tbx606/waydroid-fix`) is applied
+automatically after `waydroid init`.
 
 ## Updating
 

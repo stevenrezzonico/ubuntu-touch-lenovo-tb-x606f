@@ -1,0 +1,9 @@
+[Unit]
+Description=Apply TB-X606 Waydroid fixes after waydroid init
+
+[Path]
+PathChanged=/var/lib/waydroid/waydroid.cfg
+PathExists=/var/lib/waydroid/waydroid.cfg
+
+[Install]
+WantedBy=multi-user.target

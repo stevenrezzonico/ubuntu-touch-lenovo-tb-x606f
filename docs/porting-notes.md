@@ -59,7 +59,11 @@ up USB networking as 1D6B:0104 (Windows binds 18D1:D001 to an ADB driver
 instead of RNDIS) and opens a telnet shell on 192.168.2.15.
 
 `fastboot boot` does not work on this LK: it passes a garbage ramdisk address.
-Test kernels have to be flashed.
+Test kernels have to be flashed **with `fastboot flash boot`**. After a normal
+boot, LK leaves the eMMC's `boot` area write-protected. A `dd` from the running
+system then "succeeds" but writes nothing: the kernel log shows `msdc0 ... write
+protection violation`, and a read-back gives the old image. In recovery mode the
+partition is writable.
 
 ## Sensors (SCP)
 
@@ -104,3 +108,19 @@ without any kernel log; LK's own log in the `expdb` partition shows it.
 - **Debug images** (`DEBUG=1 scripts/build-rootfs.sh`, `SSH_PUBKEY=... scripts/build-userdata.sh`)
   enable SSH with a key, passwordless sudo and adb without authorisation.
   Use them only on your own bench.
+
+## Waydroid
+
+- **Kernel** (`kernel/ut.fragment`): three more binder devices
+  (`anbox-binder`, `anbox-hwbinder`, `anbox-vndbinder`; the Halium container
+  uses the stock three), `CONFIG_VETH`, and the iptables `CHECKSUM` target. Without
+  the last one, `waydroid-net.sh` fails ("Extension CHECKSUM revision 0 not
+  supported") and the session never starts.
+- **Codec2 allocator:** with Waydroid's LineageOS 20 image, `system_server` and
+  SystemUI crash in `MediaCodec::queueCSDInputBuffer` (memcpy) as soon as the UI
+  sounds are decoded (`c2.android.vorbis.decoder`, input pool allocator 16 = ION).
+  The legacy MediaTek ION of this 4.9 kernel doesn't work for it, so Android
+  restarts forever with a black window. Setting `debug.stagefright.c2-poolmask =
+  983040` (0xF0000, adds BLOB) in `waydroid.cfg` makes the linear pool use
+  ashmem. `tbx606-waydroid-fix.path` applies it automatically after
+  `waydroid init`.

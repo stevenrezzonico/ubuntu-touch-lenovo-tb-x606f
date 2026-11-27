@@ -1,0 +1,18 @@
+#!/bin/sh
+# tbx606: make Waydroid's Android use the ashmem ("blob") buffer allocator for
+# Codec2. With the default ION allocator on this 4.9 MediaTek kernel, the first
+# audio decode (UI sounds, c2.android.vorbis) crashes system_server in
+# MediaCodec::queueCSDInputBuffer and Android never finishes booting.
+# Run by tbx606-waydroid-fix.path whenever waydroid.cfg changes (after `waydroid init`).
+CFG=/var/lib/waydroid/waydroid.cfg
+PROP="debug.stagefright.c2-poolmask"
+VAL=983040   # 0xF0000: ION, GRALLOC, BUFFERQUEUE and BLOB allowed -> linear pool = BLOB
+[ -f "$CFG" ] || exit 0
+grep -q "^$PROP" "$CFG" && grep -q "^$PROP=$VAL" /var/lib/waydroid/waydroid_base.prop 2>/dev/null && exit 0
+grep -q '^\[properties\]' "$CFG" || printf '\n[properties]\n' >> "$CFG"
+grep -q "^$PROP" "$CFG" || sed -i "s/^\[properties\]\$/[properties]\n$PROP = $VAL/" "$CFG"
+waydroid upgrade --offline || exit 1
+# a container that is already up still has the old properties
+if systemctl -q is-active waydroid-container.service; then
+	systemctl restart waydroid-container.service
+fi

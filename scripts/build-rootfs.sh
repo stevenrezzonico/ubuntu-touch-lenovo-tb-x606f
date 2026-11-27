@@ -37,6 +37,9 @@ tar -C "$ROOT/rootfs-overlay" --exclude=README --owner=0 --group=0 --mode='u=rwX
 sed -i 's/^\(load-module module-droid-card[-0-9]* .*\)$/\1 hw_volume=false/; s/ hw_volume=false\(.*\) hw_volume=false/ hw_volume=false\1/' "$MNT/etc/pulse/touch.pa"
 grep -q 'module-droid-card.*hw_volume=false' "$MNT/etc/pulse/touch.pa" || die "touch.pa: hw_volume patch did not apply"
 
+# Waydroid fix (rootfs-overlay/usr/libexec/tbx606/waydroid-fix)
+ln -sf /usr/lib/systemd/system/tbx606-waydroid-fix.path "$MNT/etc/systemd/system/multi-user.target.wants/tbx606-waydroid-fix.path"
+
 # Update channel description, as UBports' prepare-fake-ota.sh writes it.
 # Without build_number, apparmor.service fails its pre-start check
 # (wipe-aa-cache-on-channel-switch.py) and no AppArmor profile loads at boot.
