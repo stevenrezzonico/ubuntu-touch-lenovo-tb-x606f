@@ -1,0 +1,230 @@
+From 0e7b2ce76f2a0516fab44ea2d1f3fa2a255465bc Mon Sep 17 00:00:00 2001
+From: port <port@localhost>
+Date: Fri, 27 Nov 2026 03:22:06 +0100
+Subject: [PATCH] scp: load the SCP from the kernel when LK left it disabled
+ (recovery boot)
+
+TB-X606F with Ubuntu Touch in the recovery slot: in recovery boot mode LK neither loads the sensor hub firmware nor leaves its DT node enabled, so there are no sensors (no rotation, light, proximity). Re-enable the node, power up the SCP SRAM, place loader and firmware (from the scp1 partition image, shipped as /lib/firmware/tbx606-scp-{loader,fw}.bin in the initramfs) in the reserved DRAM block LK uses (0x9f900000, DT reserved-memory), fill scp_region_info, and grant the SCP access with EMI MPU region 26 as LK does. Without the MPU region the loader copies zeros and the CM4 faults at once.
+---
+ drivers/misc/mediatek/scp/v01/scp_helper.c | 192 +++++++++++++++++++++
+ 1 file changed, 192 insertions(+)
+
+diff --git a/drivers/misc/mediatek/scp/v01/scp_helper.c b/drivers/misc/mediatek/scp/v01/scp_helper.c
+index 4bbb14cad..58050a56d 100644
+--- a/drivers/misc/mediatek/scp/v01/scp_helper.c
++++ b/drivers/misc/mediatek/scp/v01/scp_helper.c
+@@ -1668,6 +1668,194 @@ static struct platform_driver mtk_scpsys_device = {
+ /*
+  * driver initialization entry point
+  */
++
++/*
++ * TB-X606F, Ubuntu Touch booted from the recovery slot: in recovery boot mode
++ * LK does not load the SCP (sensor hub) and sets the DT node to "disabled", so
++ * there are no sensors at all. Do LK's part here:
++ *  - re-enable the DT node and create the platform device,
++ *  - put the loader and the firmware (split out of the scp1 partition image,
++ *    shipped in the initramfs as /lib/firmware/tbx606-scp-{loader,fw}.bin)
++ *    into the same reserved DRAM block LK uses (DT reserved-memory, no-map):
++ *      base + 0x000  loader (also copied to the start of the SCP SRAM)
++ *      base + 0x800  firmware (the SCP loader copies fw_size bytes to SRAM,
++ *                    overlays stay in DRAM)
++ *  - fill struct scp_region_info_st at loader offset 0x400 with the values LK
++ *    logs on a normal boot.
++ * Then scp_init() continues as if LK had done it.
++ */
++#include <linux/firmware.h>
++#include <linux/of_platform.h>
++
++static unsigned int tbx606_scp_emu = 1;
++module_param(tbx606_scp_emu, uint, 0444);
++static unsigned int tbx606_scp_base = 0x9f900000;
++module_param(tbx606_scp_base, uint, 0444);
++static unsigned int tbx606_scp_size = 0x600000;
++module_param(tbx606_scp_size, uint, 0444);
++/* size of the SRAM part of the firmware ("(overlay)firmware size" in LK's log) */
++static unsigned int tbx606_scp_fw_size = 0x3b800;
++module_param(tbx606_scp_fw_size, uint, 0444);
++static int tbx606_scp_emu_state;	/* 0 off, 1 node re-enabled, 2 loaded, <0 error */
++module_param(tbx606_scp_emu_state, int, 0444);
++
++static struct platform_device *tbx606_scp_pdev;
++
++static void tbx606_scp_force_enable(void)
++{
++	struct device_node *np;
++	static struct property okay = {
++		.name = "status", .value = "okay", .length = sizeof("okay"),
++	};
++
++	if (!tbx606_scp_emu)
++		return;
++	np = of_find_compatible_node(NULL, NULL, "mediatek,scp");
++	if (!np || of_device_is_available(np)) {
++		of_node_put(np);
++		return;
++	}
++	if (of_update_property(np, &okay)) {
++		pr_err("[SCP] tbx606: cannot re-enable the scp node\n");
++		tbx606_scp_emu_state = -1;
++		of_node_put(np);
++		return;
++	}
++	tbx606_scp_pdev = of_platform_device_create(np, NULL, NULL);
++	of_node_put(np);
++	if (!tbx606_scp_pdev) {
++		pr_err("[SCP] tbx606: cannot create the scp device\n");
++		tbx606_scp_emu_state = -2;
++		return;
++	}
++	tbx606_scp_emu_state = 1;
++	pr_notice("[SCP] tbx606: LK left the SCP disabled (recovery boot), loading it here\n");
++}
++
++static int tbx606_scp_load(void)
++{
++	const struct firmware *ldr = NULL, *fw = NULL;
++	struct scp_region_info_st *ri;
++	void __iomem *dram;
++	u8 *buf;
++	int ret;
++
++	if (tbx606_scp_emu_state != 1)
++		return 0;
++	ret = request_firmware_direct(&ldr, "tbx606-scp-loader.bin", &tbx606_scp_pdev->dev);
++	if (!ret)
++		ret = request_firmware_direct(&fw, "tbx606-scp-fw.bin", &tbx606_scp_pdev->dev);
++	if (ret) {
++		pr_err("[SCP] tbx606: firmware files missing (%d)\n", ret);
++		goto out;
++	}
++	ret = -EINVAL;
++	if (ldr->size < SCP_REGION_INFO_OFFSET + sizeof(*ri) || ldr->size > 0x800 ||
++	    fw->size < tbx606_scp_fw_size || 0x800 + fw->size > tbx606_scp_size ||
++	    tbx606_scp_fw_size > SCP_A_TCM_SIZE) {
++		pr_err("[SCP] tbx606: bad image sizes %zu/%zu\n", ldr->size, fw->size);
++		goto out;
++	}
++	ret = -ENOMEM;
++	buf = kmemdup(ldr->data, ldr->size, GFP_KERNEL);
++	if (!buf)
++		goto out;
++	ri = (struct scp_region_info_st *)(buf + SCP_REGION_INFO_OFFSET);
++	ri->ap_loader_start = tbx606_scp_base;
++	ri->ap_loader_size = ldr->size;
++	ri->ap_firmware_start = tbx606_scp_base + 0x800;
++	ri->ap_firmware_size = tbx606_scp_fw_size;
++	ri->ap_dram_start = tbx606_scp_base + 0x80000;
++	ri->ap_dram_size = 0xffffffff;
++	ri->ap_dram_backup_start = 0;
++	ri->Il1c_con = 0;
++	ri->Dl1c_con = 0;
++
++	dram = ioremap_wc(tbx606_scp_base, tbx606_scp_size);
++	if (!dram) {
++		kfree(buf);
++		goto out;
++	}
++	memset_io(dram, 0, 0x800);
++	memcpy_toio(dram, buf, ldr->size);
++	memcpy_toio(dram + 0x800, fw->data, fw->size);
++	iounmap(dram);
++
++#if ENABLE_SCP_EMI_PROTECTION
++	{
++		/* as LK: "emi_mpu_set_protection start:9f900000 end=9fefffff region=26" */
++		struct emi_region_info_t region_info;
++
++		region_info.region = 26;
++		region_info.start = tbx606_scp_base;
++		region_info.end = tbx606_scp_base + tbx606_scp_size - 0x1;
++		SET_ACCESS_PERMISSION(region_info.apc, UNLOCK,
++			FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN,
++			FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN,
++			FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN,
++			NO_PROTECTION, FORBIDDEN, FORBIDDEN, NO_PROTECTION);
++		emi_mpu_set_protection(&region_info);
++	}
++#endif
++	/*
++	 * Hold the SCP in reset, then do what LK does before loading: default
++	 * clock, and power up the SCP SRAM (it is powered down after a recovery
++	 * mode boot: writes are dropped and reads return 0).
++	 */
++	writel(0x0, scpreg.cfg);
++	writel(0x0, SCP_CLK_SW_SEL);
++	writel(0x0, SCP_CLK_CTRL_L1_SRAM_PD);
++	writel(0x0, SCP_CLK_CTRL_TCM_TAIL_SRAM_PD);
++	writel(0x0, SCP_SRAM_PDN);
++	mdelay(1);
++	memcpy_to_scp(SCP_TCM, buf, ldr->size);
++	{
++		struct scp_region_info_st chk;
++
++		memcpy_from_scp(&chk, SCP_TCM + SCP_REGION_INFO_OFFSET, sizeof(chk));
++		pr_notice("[SCP] tbx606: SRAM readback loader_start=0x%x fw_start=0x%x fw_size=0x%x pdn=0x%x\n",
++			  chk.ap_loader_start, chk.ap_firmware_start,
++			  chk.ap_firmware_size, readl(SCP_SRAM_PDN));
++		if (chk.ap_loader_start != tbx606_scp_base) {
++			kfree(buf);
++			ret = -EIO;
++			goto out;
++		}
++	}
++	kfree(buf);
++	tbx606_scp_emu_state = 2;
++	pr_notice("[SCP] tbx606: loader %zu bytes, firmware %zu bytes at 0x%x\n",
++		  ldr->size, fw->size, tbx606_scp_base);
++	ret = 0;
++out:
++	release_firmware(ldr);
++	release_firmware(fw);
++	if (ret) {
++		tbx606_scp_emu_state = ret;
++		scp_enable[SCP_A_ID] = 0;
++	}
++	return ret;
++}
++
++/* state of the SCP a moment after its reset was released (dmesg) */
++static int __init tbx606_scp_diag(void)
++{
++	u32 w[4];
++
++	if (tbx606_scp_emu_state != 2)
++		return 0;
++	memcpy_from_scp(w, SCP_TCM, sizeof(w));
++	pr_notice("[SCP] tbx606 diag: ready=%u sram[0..3]=%08x %08x %08x %08x cfg=0x%x\n",
++		  scp_ready[SCP_A_ID], w[0], w[1], w[2], w[3], readl(scpreg.cfg));
++	pr_notice("[SCP] tbx606 diag: pc=0x%x lr=0x%x psp=0x%x sp=0x%x clk_sel=0x%x clk_en=0x%x sram_pdn=0x%x sleep=0x%x\n",
++		  readl(SCP_A_DEBUG_PC_REG), readl(SCP_A_DEBUG_LR_REG),
++		  readl(SCP_A_DEBUG_PSP_REG), readl(SCP_A_DEBUG_SP_REG),
++		  readl(SCP_CLK_SW_SEL), readl(SCP_CLK_ENABLE),
++		  readl(SCP_SRAM_PDN), readl(SCP_SLEEP_STATUS_REG));
++	return 0;
++}
++late_initcall(tbx606_scp_diag);
++
+ static int __init scp_init(void)
+ {
+ 	int ret = 0;
+@@ -1704,12 +1892,16 @@ static int __init scp_init(void)
+ #endif
+ #endif
+ 
++	tbx606_scp_force_enable();
+ 	if (platform_driver_register(&mtk_scp_device))
+ 		pr_err("[SCP] scp probe fail\n");
+ 
+ 	if (platform_driver_register(&mtk_scpsys_device))
+ 		pr_err("[SCP] scpsys probe fail\n");
+ 
++	if (scp_enable[SCP_A_ID])
++		tbx606_scp_load();
++
+ 	/* skip initial if dts status = "disable" */
+ 	if (!scp_enable[SCP_A_ID]) {
+ 		pr_err("[SCP] scp disabled!!\n");
+-- 
+2.47.3
+

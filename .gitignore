@@ -1,0 +1,30 @@
+# Whitelist: only the port's sources go into the repository.
+# Never commit: keys/, logs/ (photos, device logs with serials/MACs),
+# downloads/, out/, backups, *.img, PLAN.md (private work log).
+/*
+!/.github/
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/docs/
+!/dtb/
+!/kernel/
+!/ramdisk-overlay/
+!/rootfs-overlay/
+!/scripts/
+!/tools/
+/kernel/config-built
+/tools/*
+!/tools/README.md
+!/tools/ut.sh
+!/tools/tn.sh
+!/tools/shot.sh
+!/tools/ui.sh
+!/tools/utouch.py
+!/tools/raw2png.py
+!/tools/rawcrop.py
+!/tools/scp-extract.py
+*.img
+*.bin
+*.orig

@@ -1,0 +1,8 @@
+Copied over the Ubuntu Touch root filesystem by scripts/build-rootfs.sh, after
+the lenovo-x606 port's own overlay (so files here replace the port's):
+- etc/profile.d/devicehacks.sh: PowerVR toolkit workarounds
+- usr/libexec/lxc-android-config/device-hacks: port script, non-fatal Waydroid remount
+- usr/share/halium-overlay/vendor/etc/audio_policy_configuration.xml: includes
+  that exist in the Android 9 vendor partition
+- usr/share/halium-overlay/vendor/etc/init/...pq@2.2-service.rc: PQ service off
+Debug access (sudo, ssh, adb) is not here: see DEBUG=1 in build-rootfs.sh.

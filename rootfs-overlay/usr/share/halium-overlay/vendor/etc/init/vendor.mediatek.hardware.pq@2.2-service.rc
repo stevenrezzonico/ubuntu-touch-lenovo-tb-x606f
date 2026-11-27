@@ -1,0 +1,5 @@
+# tbx606: MediaTek PQ service disabled under Halium (as in the Redmi 9C port).
+# With it running, the camera post-processing (MDP) fails: green preview, crash on capture.
+service pq-2-2 /vendor/bin/hw/vendor.mediatek.hardware.pq@2.2-service_HALIUM_DISABLED
+    override
+    disabled

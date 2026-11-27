@@ -1,0 +1,22 @@
+# Applied on top of achilles6_row_wifi_defconfig (fork yassinrezai71, focal-update)
+# --- A10 firmware runs Microtrust TEE 300; the A9 tree only has driver 280 -> kernel dies
+# CONFIG_MICROTRUST_TEE_SUPPORT is not set
+# CONFIG_MTK_TEE_GP_SUPPORT is not set
+# CONFIG_MTK_SECURE_MEM_SUPPORT is not set
+# CONFIG_MTK_TRUSTED_MEMORY_SUBSYSTEM is not set
+# --- keep the whole boot log
+CONFIG_LOG_BUF_SHIFT=21
+# --- RAM console as in the stock A10 config (ut1 died in fiq_cache_init ->
+#     aee_rr_rec_fiq_cache_step_pa NULL deref with the A9 SRAM layout)
+# CONFIG_MTK_RAM_CONSOLE_USING_SRAM is not set
+CONFIG_MTK_RAM_CONSOLE_ADDR=0
+CONFIG_MTK_RAM_CONSOLE_SIZE=0
+CONFIG_MTK_RAM_CONSOLE_DRAM_SIZE=0
+CONFIG_MTK_RAM_CONSOLE_DRAM_ADDR=0x47C80000
+# CONFIG_MTK_AEE_MRDUMP is not set
+# CONFIG_MTK_MRDUMP_KEY is not set
+# --- off in stock A10 (known panic source; "[DFRC] ... not ready" right before the ut1 crash)
+# CONFIG_MTK_FPSGO is not set
+# CONFIG_MTK_DYNAMIC_FPS_FRAMEWORK_SUPPORT is not set
+# --- A10 DTB has no legacy BTCVSD nodes -> sound card would never register
+# CONFIG_SND_SOC_MTK_BTCVSD is not set

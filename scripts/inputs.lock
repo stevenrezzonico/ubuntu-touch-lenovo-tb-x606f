@@ -1,0 +1,12 @@
+# Pinned build inputs: <file> <sha256> <upstream source>
+# scripts/fetch-inputs.sh downloads each file from the repository's `inputs-v1`
+# release (a mirror, because the upstream URLs are "latest build" links or
+# generated archives that change) and falls back to the upstream URL. Every file
+# is checked against its sha256 either way.
+aosp-clang-4691093.tar.gz 91819899be7b99ad98a19bd9397e5eaad9fb35781d8981dda4f4c8e2ee969283 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-9.0.0_r1/clang-4691093.tar.gz
+aosp-gcc-aarch64-linux-android-4.9.tar.gz 46939c9691ce7ea7a282ee8cde4167a04ccd818a165e309947048e9078757c66 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/+archive/refs/tags/android-9.0.0_r1.tar.gz
+kernel-lenovo-x606-46e7fe0b3.tar.gz 03c6c851ea19753f2d1ac42aa77be4e9261fda7c6a7297858f7934e733d851e3 https://gitlab.com/yassinrezai71/kernel-lenovo-x606/-/archive/46e7fe0b3dbea1b26d8d4b139c80d22b8fc2ffe2/kernel-lenovo-x606.tar.gz
+lenovo-x606-3d80035.tar.gz 94ce86e866413b6bbd96b71c1a4a22b66f1bd2a6a9af96edc062821b84d42d9a https://gitlab.com/yassinrezai71/lenovo-x606/-/archive/3d80035cc3adb2ee33d16084944eb69620a990e4/lenovo-x606.tar.gz
+initrd.img-touch-arm64 0bbac4577f3567aec935c958216de5d30c7355452ca56248d6728f4f2634bdb6 https://github.com/halium/initramfs-tools-halium/releases/download/continuous/initrd.img-touch-arm64
+ubuntu-touch-24.04-android9plus-rootfs-arm64.tar.gz 2692782ab67b299f9a540391c5165e09ae190ee4e104b4ed9fdb7dd2854aa316 https://ci.ubports.com/job/ubuntu-touch-rootfs/job/ubports%252F24.04-1.x/lastSuccessfulBuild/artifact/ubuntu-touch-android9plus-rootfs-arm64.tar.gz
+halium_halium_arm64.tar.xz 67e83066c42050a1839fb9e4aa4a3072ba47608ddcf221d9a863b25d2abb9683 https://ci.ubports.com/job/UBportsCommunityPortsJenkinsCI/job/ubports%252Fporting%252Fcommunity-ports%252Fjenkins-ci%252Fgeneric_arm64/job/main/lastSuccessfulBuild/artifact/halium_halium_arm64.tar.xz
