@@ -1,7 +1,11 @@
 [Unit]
 Description=Apply TB-X606 Waydroid fixes (Codec2 buffer allocator)
 Before=waydroid-container.service
+ConditionPathExists=/var/lib/waydroid/waydroid.cfg
 
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/tbx606/waydroid-fix
+
+[Install]
+WantedBy=multi-user.target
