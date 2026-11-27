@@ -93,6 +93,12 @@ without any kernel log; LK's own log in the `expdb` partition shows it.
   with "Failed to parse any configuration" (24.04).
 - **MediaTek PQ service disabled,** as in the Redmi 9C port. With it running,
   camera post-processing fails.
+- **Microtrust TEE services disabled** (`halium-overlay/vendor/etc/init/microtrust.rc`
+  and `android.hardware.keymaster@3.0-service.rc`). The kernel has no TEE
+  driver, so `teei_daemon` retried opening `/dev/tz_vfs` in a busy loop: one
+  core at 100 %, ~38000 log lines/s keeping `logd` at 50 %, and the keymaster
+  HAL in a restart loop. The overrides replace the vendor files with
+  `disabled` stubs.
 - **`channel.ini` with `build_number`:** otherwise `apparmor.service` fails its
   pre-start check and no AppArmor profile is loaded.
 

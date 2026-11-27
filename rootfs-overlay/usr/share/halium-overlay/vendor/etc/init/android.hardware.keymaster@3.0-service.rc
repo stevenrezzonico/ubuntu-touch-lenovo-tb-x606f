@@ -1,0 +1,7 @@
+# tbx606: the keymaster HAL needs the Microtrust TEE (see microtrust.rc) and
+# restarts in a loop without it. Nothing in Ubuntu Touch uses it.
+service vendor.keymaster-3-0 /vendor/bin/hw/android.hardware.keymaster@3.0-service_HALIUM_DISABLED
+    override
+    class early_hal
+    user system
+    disabled

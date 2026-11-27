@@ -1,0 +1,8 @@
+# tbx606: Microtrust TEE off. The kernel is built without the TEE driver (the
+# Android 10 firmware runs TEE 300, the Android 9 driver speaks 280), so
+# /dev/tz_vfs never appears and teei_daemon spins at 100% CPU retrying to open
+# it, logging ~38000 lines/s. This file replaces the vendor's microtrust.rc.
+service teei_daemon /vendor/bin/teei_daemon_HALIUM_DISABLED
+    class core
+    user system
+    disabled
