@@ -15,6 +15,20 @@ cp -r "$ROOT/ramdisk-overlay/." "$R/overlay/"
 find "$R/overlay" -type f -exec chmod 755 {} +
 find "$R/overlay" -type d -exec chmod 755 {} +
 cp "$(input initrd.img-touch-arm64)" "$R/ramdisk.img"
+
+# userdata mount options. The initrd mounts it "discard,data=journal" (a 2014
+# workaround, LP #1387214): every write goes to the disk twice, and online
+# discard stalls writes on eMMC. Use ext4's default data=ordered plus noatime;
+# fstrim.timer trims weekly instead. The patched script goes into the overlay
+# archive, which is unpacked after the initrd and replaces the original.
+mkdir -p "$R/x" "$R/overlay/scripts"
+( cd "$R/x" && gzip -dc "$R/ramdisk.img" | cpio -id --quiet scripts/halium )
+sed -e 's|^\(\s*\)\[ `blkid $path -o value -s TYPE` = "ext4" \] && OPTIONS="data=journal,"$|\1OPTIONS=""  # tbx606: data=ordered (ext4 default)|' \
+	-e 's|^\(\s*\)mount -o discard,$OPTIONS $path /tmpmnt$|\1mount -o noatime $path /tmpmnt  # tbx606: no online discard|' \
+	"$R/x/scripts/halium" > "$R/overlay/scripts/halium"
+grep -q 'tbx606: data=ordered' "$R/overlay/scripts/halium" && grep -q 'tbx606: no online discard' "$R/overlay/scripts/halium" ||
+	die "initrd scripts/halium changed: userdata mount patch did not apply"
+chmod 755 "$R/overlay/scripts"; chmod 644 "$R/overlay/scripts/halium"; rm -rf "$R/x"
 # second gzip member with the overlay (the kernel unpacks concatenated archives)
 ( cd "$R/overlay" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet | gzip -n >> "$R/ramdisk.img" )
 

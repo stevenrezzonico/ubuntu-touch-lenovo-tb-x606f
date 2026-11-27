@@ -58,6 +58,14 @@ ramdisk is the Halium initrd plus `ramdisk-overlay/`: a panic handler that bring
 up USB networking as 1D6B:0104 (Windows binds 18D1:D001 to an ADB driver
 instead of RNDIS) and opens a telnet shell on 192.168.2.15.
 
+**userdata mount options:** the Halium initrd mounts userdata
+`discard,data=journal` (`scripts/halium`, a 2014 workaround for LP #1387214), so
+every write went to the eMMC twice. `build-boot.sh` patches that line to
+`noatime` (ext4's default `data=ordered`) and drops online discard;
+`fstrim.timer` (enabled in the rootfs) trims weekly. Sequential writes went from
+~80 to ~230 MB/s. The I/O scheduler stays `cfq`: `deadline` was no faster for
+single writers and slower for reads during a large write.
+
 `fastboot boot` does not work on this LK: it passes a garbage ramdisk address.
 Test kernels have to be flashed **with `fastboot flash boot`**. After a normal
 boot, LK leaves the eMMC's `boot` area write-protected. A `dd` from the running
