@@ -7,8 +7,9 @@
 . "$(dirname "$0")/env.sh"
 K=$OUT/kernel
 [ -f "$K/Image.gz-dtb" ] || die "run scripts/build-kernel.sh first"
-# cpuidle.off=1: MCDI (MediaTek idle) crashes this kernel on the A10 firmware
-CMDLINE="bootopt=64S3,32N2,64N2 buildvariant=userdebug cpuidle.off=1 ${EXTRA_CMDLINE:-}"
+# No cpuidle.off=1 any more: kernel patch 0002 fixes the MCDI crash; MCDI
+# (CPU deep idle) itself is switched on after boot by tbx606-mcdi.service.
+CMDLINE="bootopt=64S3,32N2,64N2 buildvariant=userdebug ${EXTRA_CMDLINE:-}"
 
 R=$WORK/ramdisk; rm -rf "$R"; mkdir -p "$R/overlay"
 cp -r "$ROOT/ramdisk-overlay/." "$R/overlay/"

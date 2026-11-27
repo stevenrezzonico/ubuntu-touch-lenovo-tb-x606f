@@ -30,7 +30,8 @@ Config: `achilles6_row_wifi_defconfig` plus `kernel/ut.fragment`:
 | RAM console as the A10 kernel (DRAM 0x47C80000, no SRAM, MRDUMP off) | Otherwise an SError in `mrdump_mini_init` / a NULL dereference in `aee_rr_rec_fiq_cache_step_pa` early in boot. |
 | FPSGO, dynamic FPS off | Crash at boot on the A10 firmware. |
 | BT CVSD off | Crash at boot. |
-| `cpuidle.off=1` on the command line | MediaTek's MCDI idle driver dereferences NULL on this firmware. Costs some idle power. |
+| CPU idle: kernel patch 0002, `tbx606-mcdi.service` | MediaTek's idle code wrote a RAM-console "footprint" through a NULL pointer (this firmware has no footprint area), so bring-up used `cpuidle.off=1`. Patch 0002 guards the writes and boots with MCDI off; the service turns it on after boot. |
+| `SCHEDSTATS`, `DEBUG_INFO` off | Android's `atrace.rc` switched scheduler statistics on at every boot; debug info only slowed the build. |
 
 Toolchain: AOSP clang-4691093 (clang 6.0.2) and aarch64 gcc 4.9, tag
 `android-9.0.0_r1`. These are byte-identical to the binaries in Lenovo's
@@ -89,6 +90,28 @@ has to go into the ramdisk: `tools/scp-extract.py` takes it from a dump of the
 it itself, finds the conflict in `reserved_memory_conflict_check` and halts in
 `while (1)`. The watchdog then resets the tablet, which gives a boot loop
 without any kernel log; LK's own log in the `expdb` partition shows it.
+
+## Performance
+
+Measured on the tablet (2026-11-27):
+
+- **CPU deep idle (MCDI):** per-core and per-cluster power-down work. The kernel
+  boots with MCDI off (kernel patch 0002) and `tbx606-mcdi.service` enables it
+  once the system is up, so a problem can't stop the tablet from booting
+  (`sudo systemctl mask tbx606-mcdi.service` keeps it off). 10 minutes of bursty
+  load on all cores plus Waydroid: stable. Idle CPU temperature with the screen
+  off: 28.2 → 26.8 °C. The system-wide states (SODI, SODI3, deep idle) stayed
+  blocked (`BY_SSR`) while USB was connected; not tested on battery yet.
+- **Storage:** see "userdata mount options" above (~3× faster writes).
+- **Idle load with the screen off:** about 0.2 % CPU; sensors, the display HAL
+  and the display interrupts stop.
+- **Services:** `nfcd` (no NFC chip) and the MMS service `nuntium` (no modem) are
+  masked. `ofono` stays, Lomiri's indicators use it.
+- **Not changed, measured:** the I/O scheduler (`cfq` beat `deadline` for reads
+  under write load); the MediaTek USB CPU boost (`cpu_ctrl` kicker 6), which only
+  runs while USB data moves; the bootloader's 7.6 s, the same as stock Android.
+- **CI:** `ccache` for the kernel, no `DEBUG_INFO`, and `xz -3` for the userdata
+  image (2.2× faster than `-6`, ~12 % bigger).
 
 ## Root filesystem fixes (`rootfs-overlay/`, `scripts/build-rootfs.sh`)
 

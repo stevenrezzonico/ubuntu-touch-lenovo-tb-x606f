@@ -38,7 +38,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq bc bison flex libssl-dev libtinfo5 device-tree-compiler \
-            mkbootimg cpio android-sdk-libsparse-utils e2fsprogs xz-utils python3
+            mkbootimg cpio android-sdk-libsparse-utils e2fsprogs xz-utils python3 ccache
 
       - name: Cache inputs
         uses: actions/cache@v4
@@ -46,11 +46,20 @@ jobs:
           path: ${{ env.WORK }}/dl
           key: inputs-${{ hashFiles('scripts/inputs.lock') }}
 
+      - name: Cache kernel objects (ccache)
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WORK }}/ccache
+          key: ccache-${{ hashFiles('scripts/inputs.lock', 'kernel/**') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ hashFiles('scripts/inputs.lock', 'kernel/**') }}-
+            ccache-
+
       - name: Fetch inputs
         run: scripts/fetch-inputs.sh
 
       - name: Kernel
-        run: KERNEL_SUFFIX=-ut-b${{ github.run_number }} scripts/build-kernel.sh
+        run: KERNEL_SUFFIX=-ut-b${{ github.run_number }} CCACHE_DIR=$WORK/ccache CCACHE_MAXSIZE=1G CCACHE_SLOPPINESS=time_macros scripts/build-kernel.sh
 
       - name: Boot image
         run: scripts/build-boot.sh
@@ -65,7 +74,8 @@ jobs:
         run: |
           O=$WORK/out; R=$WORK/release; mkdir -p $R
           cp $O/halium-boot.img $R/
-          xz -T0 -6 -c $O/ubuntu-userdata.img > $R/ubuntu-userdata.img.xz
+          # xz -3: 2.2x faster than -6, ~12% bigger
+          xz -T0 -3 -c $O/ubuntu-userdata.img > $R/ubuntu-userdata.img.xz
           cp $O/kernel/config $R/kernel-config.txt
           (cd $R && sha256sum halium-boot.img ubuntu-userdata.img.xz > SHA256SUMS)
           (cd $O && sha256sum ubuntu-userdata.img >> $R/SHA256SUMS)

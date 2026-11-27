@@ -17,7 +17,7 @@ Tested on one TB-X606F:
 | Works | Not tested yet | Known issues |
 |---|---|---|
 | Display, GPU (PowerVR), touch | Front camera, video recording | Bluetooth uses a placeholder address |
-| Wi-Fi | GPS, light/proximity sensors | Higher idle power use (`cpuidle.off=1`) |
+| Wi-Fi | GPS, light/proximity sensors | Deepest SoC sleep states (SODI3) not seen yet (tested only on USB power) |
 | Sound (speakers; volume in software) | Headphone jack | Over-the-air updates are not set up |
 | Accelerometer (screen rotation) | Battery life in suspend | |
 | Rear camera (preview, photo) | | |

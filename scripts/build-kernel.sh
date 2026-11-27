@@ -33,8 +33,10 @@ fi
 CLANG=$TC/clang/bin/clang.real
 "$CLANG" --version >/dev/null 2>&1 || die "$CLANG does not run (missing libtinfo.so.5? set LD_LIBRARY_PATH)"
 export PATH=$TC/gcc/bin:$PATH
+# ccache, if installed (CI caches $CCACHE_DIR between runs)
+CC_CMD=$CLANG; command -v ccache >/dev/null && CC_CMD="ccache $CLANG"
 MK=(make -C "$SRC" -j"$(nproc)" O="$KO" ARCH=arm64 CROSS_COMPILE=aarch64-linux-android-
-	CLANG_TRIPLE=aarch64-linux-gnu- CC="$CLANG" HOSTCFLAGS=-fcommon)
+	CLANG_TRIPLE=aarch64-linux-gnu- CC="$CC_CMD" HOSTCFLAGS=-fcommon)
 
 log "configure (achilles6_row_wifi_defconfig + kernel/ut.fragment)"
 "${MK[@]}" achilles6_row_wifi_defconfig > "$KO/defconfig.log" 2>&1
@@ -63,5 +65,6 @@ dtc -q -I dts -O dtb -o "$DEST/tbx606.dtb" "$KO/tbx606.dts"
 cat "$KO/arch/arm64/boot/Image.gz" "$DEST/tbx606.dtb" > "$DEST/Image.gz-dtb"
 cp "$KO/.config" "$DEST/config"
 cp "$KO/include/config/kernel.release" "$DEST/kernel.release"
+command -v ccache >/dev/null && ccache -s | grep -iE "hits|misses|cache size" | head -4
 log "kernel $(cat "$DEST/kernel.release") done"
 ls -l "$DEST"

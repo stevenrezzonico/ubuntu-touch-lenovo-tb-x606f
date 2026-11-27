@@ -40,12 +40,18 @@ tar -C "$ROOT/rootfs-overlay" --exclude=README --owner=0 --group=0 --mode='u=rwX
 sed -i 's/^\(load-module module-droid-card[-0-9]* .*\)$/\1 hw_volume=false/; s/ hw_volume=false\(.*\) hw_volume=false/ hw_volume=false\1/' "$MNT/etc/pulse/touch.pa"
 grep -q 'module-droid-card.*hw_volume=false' "$MNT/etc/pulse/touch.pa" || die "touch.pa: hw_volume patch did not apply"
 
-# Waydroid fix (rootfs-overlay/usr/libexec/tbx606/waydroid-fix)
-for u in tbx606-waydroid-fix.path tbx606-waydroid-fix.service; do
+# Our units: Waydroid fix (rootfs-overlay/usr/libexec/tbx606/waydroid-fix), CPU deep idle
+for u in tbx606-waydroid-fix.path tbx606-waydroid-fix.service tbx606-mcdi.service; do
 	ln -sf /usr/lib/systemd/system/$u "$MNT/etc/systemd/system/multi-user.target.wants/$u"
 done
 mkdir -p "$MNT/etc/systemd/system/waydroid-container.service.wants"
 ln -sf /usr/lib/systemd/system/tbx606-waydroid-tz.service "$MNT/etc/systemd/system/waydroid-container.service.wants/"
+
+# Services without hardware on the Wi-Fi tablet: NFC daemon (no NFC chip) and
+# the MMS service (no modem). ofono stays: Lomiri's indicators query it.
+ln -sf /dev/null "$MNT/etc/systemd/system/nfcd.service"
+mkdir -p "$MNT/etc/systemd/user"
+ln -sf /dev/null "$MNT/etc/systemd/user/nuntium.service"
 
 # Update channel description, as UBports' prepare-fake-ota.sh writes it.
 # Without build_number, apparmor.service fails its pre-start check

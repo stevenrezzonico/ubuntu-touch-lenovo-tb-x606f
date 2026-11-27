@@ -1,0 +1,64 @@
+From: tbx606 port
+Subject: [PATCH] mt6765 cpuidle: survive a missing RAM console footprint; MCDI off by default
+
+Without a cpuidle footprint area in the RAM console, cpuidle_fp_va is NULL and
+the first deep idle entry dereferences it (mtk_enter_idle_state+0x44), which
+is why the port booted with cpuidle.off=1. Guard the footprint writes.
+MCDI starts disabled (mcdi_enable=1 on the command line, or
+/proc/mcdi/state at runtime, turns it on).
+---
+--- a/drivers/misc/mediatek/base/power/cpuidle_v3/mtk_cpuidle.c	2026-11-27 15:11:33.275496682 +0100
++++ b/drivers/misc/mediatek/base/power/cpuidle_v3/mtk_cpuidle.c	2026-11-27 15:11:33.314536719 +0100
+@@ -229,14 +229,21 @@
+ 	     cpuidle_fp_va, cpuidle_fp_pa);
+ }
+ 
++/*
++ * tbx606: the RAM console has no cpuidle footprint area on this firmware
++ * (cpuidle_fp_init() warns "Invalid footprint address"), so cpuidle_fp_va
++ * stays NULL and the first deep idle entry crashed here.
++ */
+ static inline void cpuidle_fp(int cpu, int checkpoint)
+ {
+-	cpuidle_fp_va[cpu] |= (1 << checkpoint);
++	if (cpuidle_fp_va)
++		cpuidle_fp_va[cpu] |= (1 << checkpoint);
+ }
+ 
+ static inline void cpuidle_fp_reset(int cpu)
+ {
+-	cpuidle_fp_va[cpu] = 0;
++	if (cpuidle_fp_va)
++		cpuidle_fp_va[cpu] = 0;
+ }
+ 
+ #else
+--- a/drivers/misc/mediatek/base/power/mcdi/mt6765/mtk_mcdi_plat.c	2026-11-27 15:11:33.278082636 +0100
++++ b/drivers/misc/mediatek/base/power/mcdi/mt6765/mtk_mcdi_plat.c	2026-11-27 15:11:33.314760730 +0100
+@@ -10,6 +10,7 @@
+  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+  * See http://www.gnu.org/licenses/gpl-2.0.html for more details.
+  */
++#include <linux/moduleparam.h>
+ #include <linux/bug.h>
+ #include <linux/of.h>
+ #include <linux/of_address.h>
+@@ -104,9 +105,17 @@
+ 	return cpu_type_idx_map[cpu];
+ }
+ 
++/*
++ * tbx606: MCDI (multi-core deep idle) starts disabled unless the kernel
++ * command line has mcdi_enable=1. Userspace can switch it at runtime with
++ * "echo enable 1 > /proc/mcdi/state".
++ */
++static bool mcdi_boot_enable;
++core_param(mcdi_enable, mcdi_boot_enable, bool, 0444);
++
+ void mcdi_status_init(void)
+ {
+-	set_mcdi_enable_status(true);
++	set_mcdi_enable_status(mcdi_boot_enable);
+ }
+ 
+ void mcdi_of_init(void **base)

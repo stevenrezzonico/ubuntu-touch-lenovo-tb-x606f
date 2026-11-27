@@ -1,0 +1,17 @@
+# tbx606: switch on MediaTek CPU deep idle (MCDI: per-core and per-cluster
+# power-down) once the system is up. The kernel boots with it off (kernel
+# patch 0002), so a problem here can never stop the tablet from booting.
+# To keep it off: sudo systemctl mask tbx606-mcdi.service
+[Unit]
+Description=Enable MediaTek CPU deep idle (TB-X606)
+After=multi-user.target
+ConditionPathExists=/proc/mcdi/state
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo "enable 1" > /proc/mcdi/state'
+ExecStop=/bin/sh -c 'echo "enable 0" > /proc/mcdi/state'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
