@@ -1,0 +1,113 @@
+name: build
+
+# Every push to main builds the images and publishes them as a release
+# (tag build-<run number>). Pull requests and other branches only build.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  WORK: /mnt/work
+  KEEP_RELEASES: 10
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo mkdir -p $WORK && sudo chown $(id -u):$(id -g) $WORK
+          df -h / /mnt
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libtinfo5 device-tree-compiler \
+            mkbootimg cpio android-sdk-libsparse-utils e2fsprogs xz-utils python3
+
+      - name: Cache inputs
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WORK }}/dl
+          key: inputs-${{ hashFiles('scripts/inputs.lock') }}
+
+      - name: Fetch inputs
+        run: scripts/fetch-inputs.sh
+
+      - name: Kernel
+        run: KERNEL_SUFFIX=-ut-b${{ github.run_number }} scripts/build-kernel.sh
+
+      - name: Boot image
+        run: scripts/build-boot.sh
+
+      - name: Root filesystem
+        run: sudo WORK=$WORK BUILD_ID=build-${{ github.run_number }}-${GITHUB_SHA::7} scripts/build-rootfs.sh
+
+      - name: Userdata image
+        run: sudo WORK=$WORK scripts/build-userdata.sh
+
+      - name: Package
+        run: |
+          O=$WORK/out; R=$WORK/release; mkdir -p $R
+          cp $O/halium-boot.img $R/
+          xz -T0 -6 -c $O/ubuntu-userdata.img > $R/ubuntu-userdata.img.xz
+          cp $O/kernel/config $R/kernel-config.txt
+          (cd $R && sha256sum halium-boot.img ubuntu-userdata.img.xz > SHA256SUMS)
+          (cd $O && sha256sum ubuntu-userdata.img >> $R/SHA256SUMS)
+          cat $R/SHA256SUMS; ls -l $R
+          if [ $(stat -c %s $R/ubuntu-userdata.img.xz) -ge 2147483648 ]; then
+            echo "::error::ubuntu-userdata.img.xz is over the 2 GB release asset limit"; exit 1
+          fi
+
+      - name: Upload boot image (non-main builds)
+        if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: halium-boot-${{ github.run_number }}
+          path: ${{ env.WORK }}/release/halium-boot.img
+          retention-days: 7
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=build-${{ github.run_number }}
+          KREL=$(cat $WORK/out/kernel/kernel.release)
+          {
+            echo "Ubuntu Touch 24.04 for the Lenovo Tab M10 FHD Plus (TB-X606F), automatic build of ${GITHUB_SHA::7}."
+            echo
+            echo "Kernel \`$KREL\`. How to install: see the [README](https://github.com/$GITHUB_REPOSITORY#install)."
+            echo
+            echo "**Recent changes:**"
+            git log -10 --format='- %s (%h)' $GITHUB_SHA
+            echo
+            echo '**SHA-256:**'
+            echo '```'
+            cat $WORK/release/SHA256SUMS
+            echo '```'
+          } > notes.md
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Build ${{ github.run_number }} ($(date -u +%F))" \
+            --notes-file notes.md $WORK/release/halium-boot.img $WORK/release/ubuntu-userdata.img.xz \
+            $WORK/release/SHA256SUMS $WORK/release/kernel-config.txt
+          # keep only the newest $KEEP_RELEASES automatic builds (never touches inputs-*)
+          gh release list --limit 200 --json tagName,createdAt \
+            -q 'map(select(.tagName | startswith("build-"))) | sort_by(.createdAt) | reverse | .[].tagName' |
+            tail -n +$((KEEP_RELEASES + 1)) | while read -r old; do
+              echo "deleting old release $old"; gh release delete "$old" --yes --cleanup-tag
+            done
