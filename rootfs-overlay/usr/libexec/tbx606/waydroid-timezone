@@ -1,0 +1,15 @@
+#!/bin/sh
+# tbx606: set Waydroid's Android time zone to Ubuntu's once Android has booted.
+# Android keeps its own persisted time zone (GMT after the first boot), which
+# overrides persist.sys.timezone from waydroid_base.prop, so it has to be set
+# in the running system. Started with waydroid-container by
+# tbx606-waydroid-tz.service.
+TZONE=$(readlink -f /etc/localtime | sed -n 's|^/usr/share/zoneinfo/||p')
+[ -n "$TZONE" ] || exit 0
+i=0
+while [ "$(waydroid shell -- getprop sys.boot_completed 2>/dev/null)" != 1 ]; do
+	i=$((i + 1)); [ $i -gt 120 ] && exit 0   # no Android session within ~6 min
+	sleep 3
+done
+[ "$(waydroid shell -- getprop persist.sys.timezone 2>/dev/null)" = "$TZONE" ] && exit 0
+waydroid shell -- cmd alarm set-timezone "$TZONE"

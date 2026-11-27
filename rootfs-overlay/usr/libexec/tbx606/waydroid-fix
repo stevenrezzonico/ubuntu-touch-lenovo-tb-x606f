@@ -1,16 +1,38 @@
 #!/bin/sh
-# tbx606: make Waydroid's Android use the ashmem ("blob") buffer allocator for
-# Codec2. With the default ION allocator on this 4.9 MediaTek kernel, the first
-# audio decode (UI sounds, c2.android.vorbis) crashes system_server in
-# MediaCodec::queueCSDInputBuffer and Android never finishes booting.
-# Run by tbx606-waydroid-fix.path whenever waydroid.cfg changes (after `waydroid init`).
+# tbx606: Waydroid settings that this port needs, kept in the [properties]
+# section of waydroid.cfg (Waydroid copies them into waydroid_base.prop on
+# `waydroid upgrade --offline`):
+#  - debug.stagefright.c2-poolmask: make Codec2 use the ashmem ("blob") buffer
+#    allocator. With the default ION allocator on this 4.9 MediaTek kernel, the
+#    first audio decode (UI sounds, c2.android.vorbis) crashes system_server in
+#    MediaCodec::queueCSDInputBuffer and Android never finishes booting.
+#  - persist.sys.timezone: Android's time zone, copied from Ubuntu's.
+#    Otherwise Android shows UTC.
+# Run at boot (before waydroid-container) and by tbx606-waydroid-fix.path
+# whenever waydroid.cfg changes (after `waydroid init`).
 CFG=/var/lib/waydroid/waydroid.cfg
-PROP="debug.stagefright.c2-poolmask"
-VAL=983040   # 0xF0000: ION, GRALLOC, BUFFERQUEUE and BLOB allowed -> linear pool = BLOB
+BASEPROP=/var/lib/waydroid/waydroid_base.prop
 [ -f "$CFG" ] || exit 0
-grep -q "^$PROP" "$CFG" && grep -q "^$PROP=$VAL" /var/lib/waydroid/waydroid_base.prop 2>/dev/null && exit 0
-grep -q '^\[properties\]' "$CFG" || printf '\n[properties]\n' >> "$CFG"
-grep -q "^$PROP" "$CFG" || sed -i "s/^\[properties\]\$/[properties]\n$PROP = $VAL/" "$CFG"
+
+TZONE=$(readlink -f /etc/localtime | sed -n 's|^/usr/share/zoneinfo/||p')
+[ -n "$TZONE" ] || TZONE=$(timedatectl show -p Timezone --value 2>/dev/null)
+
+changed=0
+# set_prop KEY VALUE: write KEY = VALUE into [properties]; changed=1 if needed
+set_prop() {
+	[ -n "$2" ] || return 0
+	grep -q '^\[properties\]' "$CFG" || printf '\n[properties]\n' >> "$CFG"
+	if grep -q "^$1 *=" "$CFG"; then
+		grep -q "^$1 *= *$2\$" "$CFG" || { sed -i "s|^$1 *=.*|$1 = $2|" "$CFG"; changed=1; }
+	else
+		sed -i "s|^\[properties\]\$|[properties]\n$1 = $2|" "$CFG"; changed=1
+	fi
+	grep -q "^$1=$2\$" "$BASEPROP" 2>/dev/null || changed=1
+}
+set_prop debug.stagefright.c2-poolmask 983040   # 0xF0000: linear pool = BLOB
+set_prop persist.sys.timezone "$TZONE"
+
+[ "$changed" = 1 ] || exit 0
 waydroid upgrade --offline || exit 1
 # a container that is already up still has the old properties
 if systemctl -q is-active waydroid-container.service; then

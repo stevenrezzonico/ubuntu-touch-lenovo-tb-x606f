@@ -1,0 +1,11 @@
+[Unit]
+Description=Set Waydroid's Android time zone to the system time zone (TB-X606)
+After=waydroid-container.service
+BindsTo=waydroid-container.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/tbx606/waydroid-timezone
+
+[Install]
+WantedBy=waydroid-container.service

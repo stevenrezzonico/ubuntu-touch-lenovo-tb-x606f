@@ -44,6 +44,8 @@ grep -q 'module-droid-card.*hw_volume=false' "$MNT/etc/pulse/touch.pa" || die "t
 for u in tbx606-waydroid-fix.path tbx606-waydroid-fix.service; do
 	ln -sf /usr/lib/systemd/system/$u "$MNT/etc/systemd/system/multi-user.target.wants/$u"
 done
+mkdir -p "$MNT/etc/systemd/system/waydroid-container.service.wants"
+ln -sf /usr/lib/systemd/system/tbx606-waydroid-tz.service "$MNT/etc/systemd/system/waydroid-container.service.wants/"
 
 # Update channel description, as UBports' prepare-fake-ota.sh writes it.
 # Without build_number, apparmor.service fails its pre-start check

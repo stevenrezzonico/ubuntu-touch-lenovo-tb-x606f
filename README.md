@@ -76,11 +76,21 @@ Waydroid is preinstalled. Set it up once, with Wi-Fi on (it downloads about
 sudo waydroid init
 ```
 
-Then open the **Waydroid** app from the app drawer (or run `waydroid
-show-full-ui` in the terminal). The first Android start
-takes about half a minute. A fix for this kernel (Codec2 buffer allocator,
-see `rootfs-overlay/usr/libexec/tbx606/waydroid-fix`) is applied
-automatically after `waydroid init`.
+Then tap **Waydroid** in the app drawer (or run `waydroid show-full-ui` in the
+terminal). After each restart of the tablet, Android needs about **20–30
+seconds** to start, and the screen shows nothing meanwhile, so tap once and
+wait. Android apps you install (`waydroid app install file.apk`, or through an
+app store such as [F-Droid](https://f-droid.org)) open inside that window.
+
+Fixes for this port are applied automatically: the Codec2 buffer allocator
+(see `rootfs-overlay/usr/libexec/tbx606/waydroid-fix`) and Android's time zone,
+which follows Ubuntu's.
+
+**OpenStore apps built for Ubuntu Touch 20.04** that bring their own native
+code may not start on 24.04, because they link against 20.04 library versions
+(for example *Tux Racer* needs `libtiff.so.5`, `libwebp.so.6`,
+`libfluidsynth.so.2` and `libFLAC.so.8`). That affects every 24.04 device, not
+just this port. The app's author has to rebuild it for 24.04.
 
 ## Updating
 

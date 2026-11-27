@@ -135,3 +135,8 @@ without any kernel log; LK's own log in the `expdb` partition shows it.
   983040` (0xF0000, adds BLOB) in `waydroid.cfg` makes the linear pool use
   ashmem. `tbx606-waydroid-fix.path` applies it automatically after
   `waydroid init`.
+- **Time zone:** Android in Waydroid ran on GMT. `waydroid-fix` puts
+  `persist.sys.timezone` (from `/etc/localtime`) into `waydroid.cfg` for the
+  first boot. After that Android's own persisted value wins, so
+  `tbx606-waydroid-tz.service` (wanted by `waydroid-container.service`) waits
+  for `sys.boot_completed` and runs `cmd alarm set-timezone`.
