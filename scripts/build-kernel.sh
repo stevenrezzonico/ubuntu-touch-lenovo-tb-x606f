@@ -34,7 +34,7 @@ CLANG=$TC/clang/bin/clang.real
 "$CLANG" --version >/dev/null 2>&1 || die "$CLANG does not run (missing libtinfo.so.5? set LD_LIBRARY_PATH)"
 export PATH=$TC/gcc/bin:$PATH
 # ccache, if installed (CI caches $CCACHE_DIR between runs)
-CC_CMD=$CLANG; command -v ccache >/dev/null && CC_CMD="ccache $CLANG"
+CC_CMD=$CLANG; command -v ccache >/dev/null && { CC_CMD="ccache $CLANG"; ccache -z >/dev/null; }  # -z: stats for this build only
 MK=(make -C "$SRC" -j"$(nproc)" O="$KO" ARCH=arm64 CROSS_COMPILE=aarch64-linux-android-
 	CLANG_TRIPLE=aarch64-linux-gnu- CC="$CC_CMD" HOSTCFLAGS=-fcommon)
 
