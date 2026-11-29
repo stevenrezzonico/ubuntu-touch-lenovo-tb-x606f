@@ -38,9 +38,12 @@ CC_CMD=$CLANG; command -v ccache >/dev/null && { CC_CMD="ccache $CLANG"; ccache 
 MK=(make -C "$SRC" -j"$(nproc)" O="$KO" ARCH=arm64 CROSS_COMPILE=aarch64-linux-android-
 	CLANG_TRIPLE=aarch64-linux-gnu- CC="$CC_CMD" HOSTCFLAGS=-fcommon)
 
-log "configure (achilles6_row_wifi_defconfig + kernel/ut.fragment)"
+# EXTRA_FRAGMENTS: optional space-separated config fragments applied after
+# ut.fragment (used by the Sailfish OS port for its kernel/sfos.fragment).
+log "configure (achilles6_row_wifi_defconfig + kernel/ut.fragment ${EXTRA_FRAGMENTS:-})"
 "${MK[@]}" achilles6_row_wifi_defconfig > "$KO/defconfig.log" 2>&1
-FRAG=$ROOT/kernel/ut.fragment
+FRAG=$KO/fragments.cfg
+cat "$ROOT/kernel/ut.fragment" ${EXTRA_FRAGMENTS:-} > "$FRAG"
 grep -E '^(# )?CONFIG_' "$FRAG" | while read -r line; do
 	case "$line" in
 	"# CONFIG_"*" is not set") k=${line#\# CONFIG_}; "$SRC/scripts/config" --file "$KO/.config" --disable "${k% is not set}" ;;
@@ -59,7 +62,8 @@ log "build Image.gz"
 
 log "device tree"
 dtc -q -I dtb -O dts -o "$KO/stock-a10.dts" "$ROOT/dtb/stock-a10.dtb"
-python3 "$ROOT/scripts/make-dtb.py" "$KO/stock-a10.dts" "$ROOT/dtb/a9-base.dts" "$KO/tbx606.dts"
+# DTB_RECOVERY=1: device tree for booting from the `recovery` partition (see make-dtb.py)
+python3 "$ROOT/scripts/make-dtb.py" "$KO/stock-a10.dts" "$ROOT/dtb/a9-base.dts" "$KO/tbx606.dts" ${DTB_RECOVERY:+--recovery}
 dtc -q -I dts -O dtb -o "$DEST/tbx606.dtb" "$KO/tbx606.dts"
 
 cat "$KO/arch/arm64/boot/Image.gz" "$DEST/tbx606.dtb" > "$DEST/Image.gz-dtb"
